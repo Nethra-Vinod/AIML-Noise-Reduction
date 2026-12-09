@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Audio Dashboard</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #0f172a;
+      color: #e5e7eb;
+    }
+
+    header {
+      background: #020617;
+      padding: 16px;
+      text-align: center;
+      font-size: 22px;
+      font-weight: bold;
+    }
+
+    .container {
+      display: grid;
+      grid-template-columns: 250px 1fr;
+      height: calc(100vh - 60px);
+    }
+
+    .sidebar {
+      background: #020617;
+      padding: 16px;
+      border-right: 1px solid #1e293b;
+    }
+
+    .sidebar button {
+      width: 100%;
+      padding: 10px;
+      margin-bottom: 10px;
+      background: #2563eb;
+      border: none;
+      color: white;
+      cursor: pointer;
+      border-radius: 6px;
+    }
+
+    .sidebar button:hover {
+      background: #1d4ed8;
+    }
+
+    .sessions {
+      margin-top: 20px;
+    }
+
+    .session {
+      background: #1e293b;
+      padding: 8px;
+      margin-bottom: 6px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .main {
+      padding: 20px;
+    }
+
+    .audio-controls {
+      margin-bottom: 20px;
+    }
+
+    canvas {
+      background: black;
+      width: 100%;
+      height: 150px;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body>
+
+<header>Web Audio Dashboard</header>
+
+<div class="container">
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <button onclick="startRecording()">🎙 Start Recording</button>
+    <button onclick="loadSessions()">📁 Load Sessions</button>
+
+    <div class="sessions" id="sessions"></div>
+  </div>
+
+  <!-- Main Content -->
+  <div class="main">
+    <div class="audio-controls">
+      <h3>Audio Playback</h3>
+      <button onclick="playRaw()">▶ Raw Audio</button>
+      <button onclick="playDenoised()">✨ Denoised Audio</button>
+    </div>
+
+    <h3>Waveform</h3>
+    <canvas id="waveform"></canvas>
+
+    <h3>Spectrogram (Simplified)</h3>
+    <canvas id="spectrogram"></canvas>
+  </div>
+</div>
+
+<script>
+  const sessionsDiv = document.getElementById("sessions");
+  const waveform = document.getElementById("waveform");
+  const spectrogram = document.getElementById("spectrogram");
+
+  let audioContext;
+  let analyser;
+  let source;
+
+  function startRecording() {
+    alert("Recording started (simulation mode)");
+    // Later replace with ESP32 API call
+    // fetch('/start-recording')
+  }
+
+  function loadSessions() {
+    sessionsDiv.innerHTML = "";
+    const fakeSessions = ["Session 1", "Session 2", "Session 3"];
+    fakeSessions.forEach(s => {
+      const div = document.createElement("div");
+      div.className = "session";
+      div.innerText = s;
+      sessionsDiv.appendChild(div);
+    });
+  }
+
+  function playRaw() {
+    playAudio("raw.wav");
+  }
+
+  function playDenoised() {
+    playAudio("denoised.wav");
+  }
+
+  async function playAudio(file) {
+    audioContext = new AudioContext();
+    analyser = audioContext.createAnalyser();
+    analyser.fftSize = 2048;
+
+    const response = await fetch(file);
+    const data = await response.arrayBuffer();
+    const buffer = await audioContext.decodeAudioData(data);
+
+    source = audioContext.createBufferSource();
+    source.buffer = buffer;
+    source.connect(analyser);
+    analyser.connect(audioContext.destination);
+    source.start();
+
+    drawWaveform();
+    drawSpectrogram();
+  }
+
+  function drawWaveform() {
+    const ctx = waveform.getContext("2d");
+    const bufferLength = analyser.fftSize;
+    const dataArray = new Uint8Array(bufferLength);
+
+    function draw() {
+      requestAnimationFrame(draw);
+      analyser.getByteTimeDomainData(dataArray);
+
+      ctx.fillStyle = "black";
+      ctx.fillRect(0, 0, waveform.width, waveform.height);
+
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "lime";
+      ctx.beginPath();
+
+      let sliceWidth = waveform.width / bufferLength;
+      let x = 0;
+
+      for (let i = 0; i < bufferLength; i++) {
+        let v = dataArray[i] / 128.0;
+        let y = v * waveform.height / 2;
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        x += sliceWidth;
+      }
+
+      ctx.lineTo(waveform.width, waveform.height / 2);
+      ctx.stroke();
+    }
+    draw();
+  }
+
+  function drawSpectrogram() {
+    const ctx = spectrogram.getContext("2d");
+    const bufferLength = analyser.frequencyBinCount;
+    const dataArray = new Uint8Array(bufferLength);
+
+    function draw() {
+      requestAnimationFrame(draw);
+      analyser.getByteFrequencyData(dataArray);
+
+      ctx.fillStyle = "black";
+      ctx.fillRect(0, 0, spectrogram.width, spectrogram.height);
+
+      let barWidth = spectrogram.width / bufferLength;
+
+      for (let i = 0; i < bufferLength; i++) {
+        let value = dataArray[i];
+        ctx.fillStyle = `rgb(${value}, 50, 150)`;
+        ctx.fillRect(i * barWidth, spectrogram.height - value / 2, barWidth, value / 2);
+      }
+    }
+    draw();
+  }
+</script>
+
+</body>
+</html>
+
